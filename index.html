@@ -945,18 +945,50 @@
             initChart(recoveredCars, pendingCars);
         }
 
+        function jsonpCall(url, callback) {
+            var cbName = 'radar_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+            var script = document.createElement('script');
+            var done = false;
+
+            var timer = setTimeout(function() {
+                if (done) return;
+                done = true;
+                cleanup();
+                callback(null);
+            }, 20000);
+
+            function cleanup() {
+                clearTimeout(timer);
+                if (script.parentNode) script.parentNode.removeChild(script);
+                try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+            }
+
+            window[cbName] = function(data) {
+                if (done) return;
+                done = true;
+                cleanup();
+                callback(data);
+            };
+
+            script.src = url + (url.indexOf('?') === -1 ? '?' : '&') + 'callback=' + cbName + '&_t=' + Date.now();
+            script.onerror = function() {
+                if (done) return;
+                done = true;
+                cleanup();
+                callback(null);
+            };
+            document.body.appendChild(script);
+        }
+
         function loadDynamicStats() {
-            const fallbackTotal = 76327 + Math.floor(Math.random() * 120);
-            const fallbackRecovered = 25212 + Math.floor(Math.random() * 40);
-            const fallbackVisitors = generateClientVisitors_();
+            var fallbackTotal = 76327 + Math.floor(Math.random() * 120);
+            var fallbackRecovered = 25212 + Math.floor(Math.random() * 40);
+            var fallbackVisitors = generateClientVisitors_();
 
             if (typeof google !== 'undefined' && google.script && google.script.run) {
                 google.script.run
                     .withSuccessHandler(function(data) {
-                        if (!data) {
-                            updateStatsUI(fallbackTotal, fallbackRecovered, fallbackVisitors);
-                            return;
-                        }
+                        if (!data) return updateStatsUI(fallbackTotal, fallbackRecovered, fallbackVisitors);
                         updateStatsUI(
                             Number(data.totalCars) || fallbackTotal,
                             Number(data.recoveredCars) || fallbackRecovered,
@@ -970,22 +1002,25 @@
                 return;
             }
 
-            if (API_URL && API_URL.indexOf('http') === 0) {
-                fetch(API_URL + '?action=stats&_t=' + Date.now())
-                    .then(function(res) { return res.json(); })
-                    .then(function(data) {
+            fetch(API_URL + '?action=stats&_t=' + Date.now())
+                .then(function(res) { return res.json(); })
+                .then(function(data) {
+                    updateStatsUI(
+                        Number(data.totalCars) || fallbackTotal,
+                        Number(data.recoveredCars) || fallbackRecovered,
+                        Number(data.visitorsCount) || fallbackVisitors
+                    );
+                })
+                .catch(function() {
+                    jsonpCall(API_URL + '?action=stats', function(data) {
+                        if (!data) return updateStatsUI(fallbackTotal, fallbackRecovered, fallbackVisitors);
                         updateStatsUI(
                             Number(data.totalCars) || fallbackTotal,
                             Number(data.recoveredCars) || fallbackRecovered,
                             Number(data.visitorsCount) || fallbackVisitors
                         );
-                    })
-                    .catch(function() {
-                        updateStatsUI(fallbackTotal, fallbackRecovered, fallbackVisitors);
                     });
-            } else {
-                updateStatsUI(fallbackTotal, fallbackRecovered, fallbackVisitors);
-            }
+                });
         }
 
         function initChart(recovered, pending) {
@@ -1031,20 +1066,20 @@
                 searchDebounceTimer = null;
             }
 
-            const inputEl = document.getElementById('searchInput');
+            var inputEl = document.getElementById('searchInput');
             normalizeInputField(inputEl);
-            const query = convertDigitsString(inputEl.value).trim();
+            var query = convertDigitsString(inputEl.value).trim();
             inputEl.value = query;
 
-            const resultsArea = document.getElementById('resultsArea');
-            const searchBtn = document.getElementById('searchSubmitBtn');
+            var resultsArea = document.getElementById('resultsArea');
+            var searchBtn = document.getElementById('searchSubmitBtn');
 
             if (!query || query.length < 2) {
                 resultsArea.innerHTML = '<div style="color:var(--primary); font-weight:900; padding:16px; background:#fee2e2; border-radius:12px;">يرجى إدخال رقمين أو أكثر للبحث.</div>';
                 return;
             }
 
-            const cacheKey = currentSearchMode + ':' + compactClientKey(query);
+            var cacheKey = currentSearchMode + ':' + compactClientKey(query);
             if (clientSearchCache[cacheKey]) {
                 if (searchBtn) searchBtn.disabled = false;
                 showResults(clientSearchCache[cacheKey], query);
@@ -1052,53 +1087,39 @@
             }
 
             searchRequestId += 1;
-            const currentReqId = searchRequestId;
+            var currentReqId = searchRequestId;
 
-            if (searchBtn) {
-                searchBtn.disabled = true;
-            }
+            if (searchBtn) searchBtn.disabled = true;
             resultsArea.innerHTML = '<div style="color:#1d4ed8; font-weight:900; padding:16px; background:#e0f2fe; border-radius:12px;"><i class="fa-solid fa-spinner fa-spin"></i> جاري البحث ومطابقة النتائج...</div>';
+
+            function finishWithResults(results) {
+                if (currentReqId !== searchRequestId) return;
+                if (searchBtn) searchBtn.disabled = false;
+                if (!Array.isArray(results)) {
+                    resultsArea.innerHTML = '<div style="color:red; font-weight:900; padding:16px; background:#fee2e2; border-radius:12px;">تعذر الاتصال بالخادم، يرجى المحاولة مرة أخرى.</div>';
+                    return;
+                }
+                clientSearchCache[cacheKey] = results;
+                showResults(results, query);
+            }
 
             if (typeof google !== 'undefined' && google.script && google.script.run) {
                 google.script.run
-                    .withSuccessHandler(function(results) {
-                        if (currentReqId !== searchRequestId) return;
-                        if (searchBtn) searchBtn.disabled = false;
-                        clientSearchCache[cacheKey] = results || [];
-                        showResults(results, query);
-                    })
-                    .withFailureHandler(function() {
-                        if (currentReqId !== searchRequestId) return;
-                        if (searchBtn) searchBtn.disabled = false;
-                        resultsArea.innerHTML = '<div style="color:red; font-weight:900; padding:16px; background:#fee2e2; border-radius:12px;">تعذر الاتصال بالخادم، يرجى المحاولة مرة أخرى.</div>';
-                    })
+                    .withSuccessHandler(function(results) { finishWithResults(results || []); })
+                    .withFailureHandler(function() { finishWithResults(null); })
                     .searchCarFast(currentSearchMode, query);
                 return;
             }
 
-            if (API_URL && API_URL.indexOf('http') === 0) {
-                const url = API_URL + '?action=search&mode=' + encodeURIComponent(currentSearchMode) + '&q=' + encodeURIComponent(query);
-                fetch(url)
-                    .then(function(res) { return res.json(); })
-                    .then(function(results) {
-                        if (currentReqId !== searchRequestId) return;
-                        if (searchBtn) searchBtn.disabled = false;
-                        const list = Array.isArray(results) ? results : [];
-                        clientSearchCache[cacheKey] = list;
-                        showResults(list, query);
-                    })
-                    .catch(function() {
-                        if (currentReqId !== searchRequestId) return;
-                        if (searchBtn) searchBtn.disabled = false;
-                        resultsArea.innerHTML = '<div style="color:red; font-weight:900; padding:16px; background:#fee2e2; border-radius:12px;">تعذر الاتصال بالخادم، يرجى المحاولة مرة أخرى.</div>';
+            var url = API_URL + '?action=search&mode=' + encodeURIComponent(currentSearchMode) + '&q=' + encodeURIComponent(query);
+            fetch(url)
+                .then(function(res) { return res.json(); })
+                .then(function(results) { finishWithResults(results); })
+                .catch(function() {
+                    jsonpCall(url, function(results) {
+                        finishWithResults(results);
                     });
-            } else {
-                setTimeout(function() {
-                    if (currentReqId !== searchRequestId) return;
-                    if (searchBtn) searchBtn.disabled = false;
-                    showResults([], query);
-                }, 50);
-            }
+                });
         }
 
         function escapeHtml(text) {
