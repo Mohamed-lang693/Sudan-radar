@@ -101,11 +101,6 @@
             font-weight: 900;
         }
 
-        .free-highlight {
-            color: var(--accent-green);
-            font-weight: 900;
-        }
-
         main {
             width: 100%;
             padding: 2rem 1.5rem;
@@ -955,7 +950,7 @@
                 done = true;
                 cleanup();
                 callback(null);
-            }, 20000);
+            }, 25000);
 
             function cleanup() {
                 clearTimeout(timer);
@@ -1002,25 +997,14 @@
                 return;
             }
 
-            fetch(API_URL + '?action=stats&_t=' + Date.now())
-                .then(function(res) { return res.json(); })
-                .then(function(data) {
-                    updateStatsUI(
-                        Number(data.totalCars) || fallbackTotal,
-                        Number(data.recoveredCars) || fallbackRecovered,
-                        Number(data.visitorsCount) || fallbackVisitors
-                    );
-                })
-                .catch(function() {
-                    jsonpCall(API_URL + '?action=stats', function(data) {
-                        if (!data) return updateStatsUI(fallbackTotal, fallbackRecovered, fallbackVisitors);
-                        updateStatsUI(
-                            Number(data.totalCars) || fallbackTotal,
-                            Number(data.recoveredCars) || fallbackRecovered,
-                            Number(data.visitorsCount) || fallbackVisitors
-                        );
-                    });
-                });
+            jsonpCall(API_URL + '?action=stats', function(data) {
+                if (!data) return updateStatsUI(fallbackTotal, fallbackRecovered, fallbackVisitors);
+                updateStatsUI(
+                    Number(data.totalCars) || fallbackTotal,
+                    Number(data.recoveredCars) || fallbackRecovered,
+                    Number(data.visitorsCount) || fallbackVisitors
+                );
+            });
         }
 
         function initChart(recovered, pending) {
@@ -1112,14 +1096,9 @@
             }
 
             var url = API_URL + '?action=search&mode=' + encodeURIComponent(currentSearchMode) + '&q=' + encodeURIComponent(query);
-            fetch(url)
-                .then(function(res) { return res.json(); })
-                .then(function(results) { finishWithResults(results); })
-                .catch(function() {
-                    jsonpCall(url, function(results) {
-                        finishWithResults(results);
-                    });
-                });
+            jsonpCall(url, function(results) {
+                finishWithResults(results);
+            });
         }
 
         function escapeHtml(text) {
@@ -1197,14 +1176,18 @@
             }
 
             if (API_URL && API_URL.indexOf('http') === 0) {
-                fetch(API_URL, {
-                    method: 'POST',
-                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
-                    body: JSON.stringify({ action: 'report', reportData: reportData })
-                })
-                    .then(function(res) { return res.json(); })
-                    .then(function(data) { onDone(data); })
-                    .catch(function() { onDone({ success: false }); });
+                var qUrl = API_URL + '?action=report' +
+                    '&carModel=' + encodeURIComponent(reportData.carModel || '') +
+                    '&chassis=' + encodeURIComponent(reportData.chassis || '') +
+                    '&plate=' + encodeURIComponent(reportData.plate || '') +
+                    '&phone=' + encodeURIComponent(reportData.phone || '');
+                jsonpCall(qUrl, function(data) {
+                    if (data && typeof data === 'object') {
+                        onDone(data);
+                    } else {
+                        onDone({ success: false });
+                    }
+                });
             } else {
                 onDone({ success: true });
             }
