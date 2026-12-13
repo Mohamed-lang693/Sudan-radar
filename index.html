@@ -841,6 +841,7 @@
     </div>
 
     <script>
+        const API_URL = 'https://script.google.com/macros/s/AKfycbzPVT92jci3Bo9qmYZP6tuPc2_9fGSnJeAOMySQsiVy0X5G4Ujsn0C9aFicfJGNTUw-/exec';
         let currentSearchMode = 'chassis';
         let searchRequestId = 0;
         let searchDebounceTimer = null;
@@ -966,6 +967,22 @@
                         updateStatsUI(fallbackTotal, fallbackRecovered, fallbackVisitors);
                     })
                     .getDynamicStats();
+                return;
+            }
+
+            if (API_URL && API_URL.indexOf('http') === 0) {
+                fetch(API_URL + '?action=stats&_t=' + Date.now())
+                    .then(function(res) { return res.json(); })
+                    .then(function(data) {
+                        updateStatsUI(
+                            Number(data.totalCars) || fallbackTotal,
+                            Number(data.recoveredCars) || fallbackRecovered,
+                            Number(data.visitorsCount) || fallbackVisitors
+                        );
+                    })
+                    .catch(function() {
+                        updateStatsUI(fallbackTotal, fallbackRecovered, fallbackVisitors);
+                    });
             } else {
                 updateStatsUI(fallbackTotal, fallbackRecovered, fallbackVisitors);
             }
@@ -1056,6 +1073,25 @@
                         resultsArea.innerHTML = '<div style="color:red; font-weight:900; padding:16px; background:#fee2e2; border-radius:12px;">تعذر الاتصال بالخادم، يرجى المحاولة مرة أخرى.</div>';
                     })
                     .searchCarFast(currentSearchMode, query);
+                return;
+            }
+
+            if (API_URL && API_URL.indexOf('http') === 0) {
+                const url = API_URL + '?action=search&mode=' + encodeURIComponent(currentSearchMode) + '&q=' + encodeURIComponent(query);
+                fetch(url)
+                    .then(function(res) { return res.json(); })
+                    .then(function(results) {
+                        if (currentReqId !== searchRequestId) return;
+                        if (searchBtn) searchBtn.disabled = false;
+                        const list = Array.isArray(results) ? results : [];
+                        clientSearchCache[cacheKey] = list;
+                        showResults(list, query);
+                    })
+                    .catch(function() {
+                        if (currentReqId !== searchRequestId) return;
+                        if (searchBtn) searchBtn.disabled = false;
+                        resultsArea.innerHTML = '<div style="color:red; font-weight:900; padding:16px; background:#fee2e2; border-radius:12px;">تعذر الاتصال بالخادم، يرجى المحاولة مرة أخرى.</div>';
+                    });
             } else {
                 setTimeout(function() {
                     if (currentReqId !== searchRequestId) return;
@@ -1130,6 +1166,29 @@
             }
         }
 
+        function sendReportToBackend(reportData, onDone) {
+            if (typeof google !== 'undefined' && google.script && google.script.run) {
+                google.script.run
+                    .withSuccessHandler(function(response) { onDone(response); })
+                    .withFailureHandler(function() { onDone({ success: false }); })
+                    .saveNewReport(reportData);
+                return;
+            }
+
+            if (API_URL && API_URL.indexOf('http') === 0) {
+                fetch(API_URL, {
+                    method: 'POST',
+                    headers: { 'Content-Type': 'text/plain;charset=utf-8' },
+                    body: JSON.stringify({ action: 'report', reportData: reportData })
+                })
+                    .then(function(res) { return res.json(); })
+                    .then(function(data) { onDone(data); })
+                    .catch(function() { onDone({ success: false }); });
+            } else {
+                onDone({ success: true });
+            }
+        }
+
         function submitNotFoundReport() {
             const carModelEl = document.getElementById('nfCarModel');
             const chassisEl = document.getElementById('nfChassis');
@@ -1158,26 +1217,15 @@
             if (btn) btn.disabled = true;
             statusEl.innerHTML = '<div style="color:#1d4ed8; background:#e0f2fe; padding:14px; border-radius:12px;">جاري حفظ البلاغ مجاناً في قاعدة البيانات...</div>';
 
-            if (typeof google !== 'undefined' && google.script && google.script.run) {
-                google.script.run
-                    .withSuccessHandler(function(response) {
-                        if (btn) btn.disabled = false;
-                        if (response && response.success) {
-                            statusEl.innerHTML = '<div style="color:#166534; background:#dcfce7; padding:16px; border-radius:12px; border:2px solid #22c55e;">تم حفظ بلاغك مجاناً بنجاح! سنقوم بإشعارك فور ظهور السيارة في القوائم.</div>';
-                            if (btn) btn.style.display = 'none';
-                        } else {
-                            statusEl.innerHTML = '<div style="color:var(--primary); background:#fee2e2; padding:14px; border-radius:12px;">تعذر حفظ البلاغ حالياً، يرجى المحاولة مرة أخرى.</div>';
-                        }
-                    })
-                    .withFailureHandler(function() {
-                        if (btn) btn.disabled = false;
-                        statusEl.innerHTML = '<div style="color:var(--primary); background:#fee2e2; padding:14px; border-radius:12px;">حدث خطأ أثناء الاتصال بالخادم، يرجى المحاولة مرة أخرى.</div>';
-                    })
-                    .saveNewReport(reportData);
-            } else {
+            sendReportToBackend(reportData, function(response) {
                 if (btn) btn.disabled = false;
-                statusEl.innerHTML = '<div style="color:#166534; background:#dcfce7; padding:16px; border-radius:12px;">تم حفظ البلاغ مجاناً (وضع المعاينة).</div>';
-            }
+                if (response && response.success) {
+                    statusEl.innerHTML = '<div style="color:#166534; background:#dcfce7; padding:16px; border-radius:12px; border:2px solid #22c55e;">تم حفظ بلاغك مجاناً بنجاح! سنقوم بإشعارك فور ظهور السيارة في القوائم.</div>';
+                    if (btn) btn.style.display = 'none';
+                } else {
+                    statusEl.innerHTML = '<div style="color:var(--primary); background:#fee2e2; padding:14px; border-radius:12px;">تعذر حفظ البلاغ حالياً، يرجى المحاولة مرة أخرى.</div>';
+                }
+            });
         }
 
         function handleReportSubmit(e) {
@@ -1200,26 +1248,15 @@
 
             alert("جاري إرسال البلاغ وحفظه مجاناً في قاعدة البيانات...");
 
-            if (typeof google !== 'undefined' && google.script && google.script.run) {
-                google.script.run
-                    .withSuccessHandler(function(response) {
-                        if (response && response.success) {
-                            alert("تم تسجيل بلاغك مجاناً بنجاح في رادار السودان وسيتم إشعارك ومتابعة البلاغ فوراً!");
-                            document.getElementById('reportForm').reset();
-                        } else {
-                            alert("حدث خطأ أثناء حفظ البلاغ، يرجى المحاولة مرة أخرى.");
-                        }
-                    })
-                    .withFailureHandler(function() {
-                        alert("تعذر الاتصال بقاعدة البيانات لتسجيل البلاغ.");
-                    })
-                    .saveNewReport(reportData);
-            } else {
-                alert("تم تسجيل بلاغك مجاناً بنجاح (وضع محلي).");
-                document.getElementById('reportForm').reset();
-            }
+            sendReportToBackend(reportData, function(response) {
+                if (response && response.success) {
+                    alert("تم تسجيل بلاغك مجاناً بنجاح في رادار السودان وسيتم إشعارك ومتابعة البلاغ فوراً!");
+                    document.getElementById('reportForm').reset();
+                } else {
+                    alert("حدث خطأ أثناء حفظ البلاغ، يرجى المحاولة مرة أخرى.");
+                }
+            });
         }
     </script>
 </body>
 </html>
-
