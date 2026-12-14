@@ -347,13 +347,29 @@
             border-right: 12px solid var(--secondary);
             padding: 2rem 1.25rem;
             border-radius: 15px;
-            margin-bottom: 1.8rem;
+            margin-bottom: 1.6rem;
             font-size: 2.45rem;
             line-height: 1.9;
             color: var(--text-dark);
             border-top: 3px solid var(--border);
             border-bottom: 3px solid var(--border);
             border-left: 3px solid var(--border);
+            font-weight: 900;
+            width: 100%;
+        }
+
+        .fees-box {
+            background-color: #fffbeb;
+            border-right: 12px solid #d97706;
+            padding: 1.8rem 1.25rem;
+            border-radius: 15px;
+            margin-bottom: 1.8rem;
+            font-size: 2.4rem;
+            line-height: 1.85;
+            color: var(--text-dark);
+            border-top: 3px solid #d97706;
+            border-bottom: 3px solid #d97706;
+            border-left: 3px solid #d97706;
             font-weight: 900;
             width: 100%;
         }
@@ -395,10 +411,10 @@
 
         .contact-types {
             display: flex;
-            justify-content: space-between;
-            align-items: center;
-            gap: 12px;
-            font-size: 2.15rem;
+            justify-content: center;
+            align-items: stretch;
+            gap: 14px;
+            font-size: 2.1rem;
             font-weight: 900;
             flex-wrap: wrap;
             width: 100%;
@@ -406,9 +422,10 @@
 
         .contact-types-right {
             display: flex;
-            align-items: center;
-            gap: 12px;
+            align-items: stretch;
+            gap: 14px;
             flex-wrap: wrap;
+            justify-content: center;
         }
 
         .contact-type-tag {
@@ -416,36 +433,41 @@
             align-items: center;
             justify-content: center;
             gap: 10px;
-            padding: 14px 20px;
+            min-width: 220px;
+            padding: 15px 22px;
             border-radius: 13px;
-            background: rgba(255,255,255,0.2);
+            background: rgba(255,255,255,0.16);
+            border: 2px solid rgba(255,255,255,0.28);
             color: #ffffff;
             font-weight: 900;
-            font-size: 2.15rem;
+            font-size: 2.1rem;
+            line-height: 1.2;
             text-decoration: none;
             cursor: pointer;
-            border: none;
             font-family: inherit;
         }
 
         .contact-share-btn {
-            background: rgba(59, 130, 246, 0.28);
-            border: 2px solid rgba(147, 197, 253, 0.55);
+            background: rgba(255,255,255,0.16);
+            border: 2px solid rgba(255,255,255,0.28);
         }
 
         .icon-whatsapp-green {
             color: #25D366;
-            font-size: 2.4rem;
+            font-size: 2.2rem;
+            flex-shrink: 0;
         }
 
         .icon-phone-red {
             color: #ef233c;
-            font-size: 2.3rem;
+            font-size: 2.2rem;
+            flex-shrink: 0;
         }
 
         .icon-share-blue {
             color: #60a5fa;
-            font-size: 2.3rem;
+            font-size: 2.2rem;
+            flex-shrink: 0;
         }
 
         .share-feedback {
@@ -633,6 +655,15 @@
                 border-width: 2px;
                 font-size: 1.1rem;
                 line-height: 1.68;
+                margin-bottom: 0.85rem;
+            }
+            .fees-box {
+                padding: 0.95rem 0.8rem;
+                border-radius: 12px;
+                border-right-width: 7px;
+                border-width: 2px;
+                font-size: 1.08rem;
+                line-height: 1.62;
                 margin-bottom: 0.95rem;
             }
             .not-found-report-box {
@@ -658,10 +689,12 @@
                 gap: 8px;
             }
             .contact-type-tag {
-                padding: 9px 11px;
+                min-width: 0;
+                flex: 1 1 auto;
+                padding: 10px 12px;
                 border-radius: 10px;
                 font-size: 1.02rem;
-                gap: 6px;
+                gap: 7px;
             }
             .icon-whatsapp-green, .icon-phone-red, .icon-share-blue {
                 font-size: 1.15rem;
@@ -814,7 +847,11 @@
                         <p style="font-weight: 900; color: var(--secondary); margin-bottom: 0.6rem;">
                             <i class="fa-solid fa-shield-halved"></i> خدمة ممتازة وشبكة تغطي كل الولايات:
                         </p>
-                        يقدم رادار السودان خدمة استثنائية ومتميزة من خلال شبكة واسعة تغطي كافة ولايات السودان، مدعومة بفرق بحث ميداني متخصصة تعمل بكفاءة عالية، مع الالتزام التام بالشفافة المطلقة والمصداقية في تتبع ومطابقة المركبات. خدمة البحث وتسجيل البلاغ مجانية بالكامل. في حال العثور على السيارة ومطابقتها توجد رسوم رمزية قدرها <span class="fees-highlight">80,000 جنيه سوداني</span>.
+                        يقدم رادار السودان خدمة استثنائية ومتميزة من خلال شبكة واسعة تغطي كافة ولايات السودان، مدعومة بفرق بحث ميداني متخصصة تعمل بكفاءة عالية، مع الالتزام التام بالشفافة المطلقة والمصداقية في تتبع ومطابقة المركبات. خدمة البحث وتسجيل البلاغ مجانية بالكامل.
+                    </div>
+
+                    <div class="fees-box">
+                        توجد رسوم رمزيه ٨٠٠٠٠ جنيه سوداني عبارة عن رسوم الموقع فقط والفريق العامل وبعدها سيتم توصيلك للراصد
                     </div>
 
                     <p style="line-height: 1.8; color: var(--text-dark); margin-bottom: 1.2rem; font-weight: 900;">
@@ -1203,7 +1240,7 @@
             const defaultPlate = currentSearchMode === 'plate' ? query : '';
 
             let html = '<div class="not-found-report-box">';
-            html += '<div style="color: #b45309; margin-bottom: 10px; line-height: 1.7;">يرجى إعادة المحاولة مرة أخرى مستقبلاً أو إدراج بلاغ في أسفل الشاشة</div>';
+            html += '<div style="color: #b45309; margin-bottom: 10px; line-height: 1.7;">لم يتم رصد سيارتك حتي الان قم بتسجيل بلاغ ادناه فورا لنتمكن من متابعتها</div>';
             html += '<div class="form-group"><label>نوع السيارة والموديل</label><input type="text" class="form-control" id="nfCarModel" placeholder="مثال: تويوتا هايلوكس أو كورولا"></div>';
             html += '<div class="form-group"><label>رقم الشاسي</label><input type="text" class="form-control" id="nfChassis" value="' + escapeHtml(defaultChassis) + '" placeholder="أدخل رقم الشاسي هنا" oninput="normalizeInputField(this)" onchange="normalizeInputField(this)"></div>';
             html += '<div class="form-group"><label>رقم اللوحة (مع الحرف أو الأرقام فقط)</label><input type="text" class="form-control" id="nfPlate" value="' + escapeHtml(defaultPlate) + '" placeholder="أدخل رقم اللوحة هنا" oninput="normalizeInputField(this)" onchange="normalizeInputField(this)"></div>';
