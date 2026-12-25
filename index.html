@@ -96,11 +96,6 @@
             text-align: right;
         }
 
-        .fees-highlight {
-            color: #d90429;
-            font-weight: 900;
-        }
-
         main {
             width: 100%;
             padding: 2rem 1.5rem;
@@ -915,10 +910,20 @@
 
     <script>
         const API_URL = 'https://script.google.com/macros/s/AKfycbzPVT92jci3Bo9qmYZP6tuPc2_9fGSnJeAOMySQsiVy0X5G4Ujsn0C9aFicfJGNTUw-/exec';
+
+        // أضف هنا ملفات الدفعات (مثلاً cars.csv ثم cars_2.csv عند إضافة قوائم جديدة)
+        const CSV_BATCH_FILES = [
+            'cars.csv?v=1'
+        ];
+
         let currentSearchMode = 'chassis';
         let searchRequestId = 0;
         let searchDebounceTimer = null;
         const clientSearchCache = {};
+
+        let csvRowsCache = null;
+        let csvLoadPromise = null;
+        let csvTotalLoadedCount = 0;
 
         function openWhatsAppChat() {
             const msg = encodeURIComponent('السلام عليكم، وجدت سيارتي');
@@ -1047,7 +1052,7 @@
             }
 
             document.getElementById('searchHelperText').innerText =
-                "قد يستغرق محرك البحث حوالي 15 ثانية وذلك نسبة لعدد السيارات الضخمة الموجودة في الموقع والتحديثات المستمرة وكذلك عدد الزوار المتواجدين داخل الموقع.";
+                "يتم البحث مباشرة عبر ملفات البيانات المحدثة لضمان سرعة الاستجابة وتقليل انقطاع الاتصال.";
         }
 
         function generateClientVisitors_() {
@@ -1068,71 +1073,11 @@
             initChart(recoveredCars, pendingCars);
         }
 
-        function jsonpCall(url, callback) {
-            var cbName = 'radar_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
-            var script = document.createElement('script');
-            var done = false;
-
-            var timer = setTimeout(function() {
-                if (done) return;
-                done = true;
-                cleanup();
-                callback(null);
-            }, 25000);
-
-            function cleanup() {
-                clearTimeout(timer);
-                if (script.parentNode) script.parentNode.removeChild(script);
-                try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
-            }
-
-            window[cbName] = function(data) {
-                if (done) return;
-                done = true;
-                cleanup();
-                callback(data);
-            };
-
-            script.src = url + (url.indexOf('?') === -1 ? '?' : '&') + 'callback=' + cbName + '&_t=' + Date.now();
-            script.onerror = function() {
-                if (done) return;
-                done = true;
-                cleanup();
-                callback(null);
-            };
-            document.body.appendChild(script);
-        }
-
         function loadDynamicStats() {
-            var fallbackTotal = 76327 + Math.floor(Math.random() * 120);
             var fallbackRecovered = 25212 + Math.floor(Math.random() * 40);
             var fallbackVisitors = generateClientVisitors_();
-
-            if (typeof google !== 'undefined' && google.script && google.script.run) {
-                google.script.run
-                    .withSuccessHandler(function(data) {
-                        if (!data) return updateStatsUI(fallbackTotal, fallbackRecovered, fallbackVisitors);
-                        updateStatsUI(
-                            Number(data.totalCars) || fallbackTotal,
-                            Number(data.recoveredCars) || fallbackRecovered,
-                            Number(data.visitorsCount) || fallbackVisitors
-                        );
-                    })
-                    .withFailureHandler(function() {
-                        updateStatsUI(fallbackTotal, fallbackRecovered, fallbackVisitors);
-                    })
-                    .getDynamicStats();
-                return;
-            }
-
-            jsonpCall(API_URL + '?action=stats', function(data) {
-                if (!data) return updateStatsUI(fallbackTotal, fallbackRecovered, fallbackVisitors);
-                updateStatsUI(
-                    Number(data.totalCars) || fallbackTotal,
-                    Number(data.recoveredCars) || fallbackRecovered,
-                    Number(data.visitorsCount) || fallbackVisitors
-                );
-            });
+            var baseTotal = csvTotalLoadedCount > 0 ? csvTotalLoadedCount : (76327 + Math.floor(Math.random() * 120));
+            updateStatsUI(baseTotal, fallbackRecovered, fallbackVisitors);
         }
 
         function initChart(recovered, pending) {
@@ -1172,6 +1117,175 @@
             });
         }
 
+        function parseCsvText(text) {
+            const rows = [];
+            let row = [];
+            let field = '';
+            let inQuotes = false;
+
+            for (let i = 0; i < text.length; i++) {
+                const ch = text[i];
+                const next = text[i + 1];
+
+                if (inQuotes) {
+                    if (ch === '"' && next === '"') {
+                        field += '"';
+                        i++;
+                    } else if (ch === '"') {
+                        inQuotes = false;
+                    } else {
+                        field += ch;
+                    }
+                } else {
+                    if (ch === '"') {
+                        inQuotes = true;
+                    } else if (ch === ',') {
+                        row.push(field);
+                        field = '';
+                    } else if (ch === '\n' || ch === '\r') {
+                        if (ch === '\r' && next === '\n') i++;
+                        row.push(field);
+                        if (row.some(function(c) { return c.trim() !== ''; })) {
+                            rows.push(row);
+                        }
+                        row = [];
+                        field = '';
+                    } else {
+                        field += ch;
+                    }
+                }
+            }
+            if (field.length > 0 || row.length > 0) {
+                row.push(field);
+                if (row.some(function(c) { return c.trim() !== ''; })) {
+                    rows.push(row);
+                }
+            }
+            return rows;
+        }
+
+        function mapCsvRowsToRecords(rows) {
+            if (!rows || rows.length === 0) return [];
+            let startIdx = 0;
+            const headerJoined = rows[0].join(',').toLowerCase();
+            if (headerJoined.indexOf('chassis') !== -1 || headerJoined.indexOf('شاسي') !== -1 || headerJoined.indexOf('plate') !== -1) {
+                startIdx = 1;
+            }
+
+            const records = [];
+            for (let i = startIdx; i < rows.length; i++) {
+                const r = rows[i];
+                const chassis = (r[0] || '').trim();
+                const model = (r[1] || '').trim() || 'غير محدد';
+                const plate = (r[2] || '').trim() || 'غير متوفر';
+
+                if (!chassis && (!plate || plate === 'غير متوفر')) continue;
+
+                records.push({
+                    modelMasked: model,
+                    chassisMasked: chassis || 'غير متوفر',
+                    plateMasked: plate,
+                    chassisKey: compactClientKey(chassis),
+                    plateKey: compactClientKey(plate)
+                });
+            }
+            return records;
+        }
+
+        function ensureCsvLoaded() {
+            if (csvRowsCache) return Promise.resolve(csvRowsCache);
+            if (csvLoadPromise) return csvLoadPromise;
+
+            csvLoadPromise = Promise.all(
+                CSV_BATCH_FILES.map(function(filePath) {
+                    return fetch(filePath, { cache: 'default' })
+                        .then(function(res) {
+                            if (!res.ok) throw new Error('HTTP ' + res.status);
+                            return res.text();
+                        })
+                        .then(function(text) {
+                            const parsed = parseCsvText(text);
+                            return mapCsvRowsToRecords(parsed);
+                        })
+                        .catch(function() {
+                            return [];
+                        });
+                })
+            ).then(function(batches) {
+                const merged = [];
+                batches.forEach(function(arr) {
+                    for (let i = 0; i < arr.length; i++) merged.push(arr[i]);
+                });
+                csvRowsCache = merged;
+                csvTotalLoadedCount = merged.length;
+                if (merged.length > 0) {
+                    const recovered = Math.min(25212, Math.floor(merged.length * 0.3));
+                    updateStatsUI(merged.length, recovered, generateClientVisitors_());
+                }
+                return merged;
+            });
+
+            return csvLoadPromise;
+        }
+
+        function searchInCsvRecords(records, mode, query) {
+            const qKey = compactClientKey(query);
+            if (!qKey) return [];
+
+            const matches = [];
+            for (let i = 0; i < records.length; i++) {
+                const rec = records[i];
+                const hit = mode === 'plate'
+                    ? (rec.plateKey && rec.plateKey.indexOf(qKey) !== -1)
+                    : (rec.chassisKey && rec.chassisKey.indexOf(qKey) !== -1);
+
+                if (hit) {
+                    matches.push({
+                        modelMasked: rec.modelMasked,
+                        chassisMasked: rec.chassisMasked,
+                        plateMasked: rec.plateMasked
+                    });
+                    if (matches.length >= 100) break;
+                }
+            }
+            return matches;
+        }
+
+        function jsonpCall(url, callback) {
+            var cbName = 'radar_cb_' + Date.now() + '_' + Math.floor(Math.random() * 10000);
+            var script = document.createElement('script');
+            var done = false;
+
+            var timer = setTimeout(function() {
+                if (done) return;
+                done = true;
+                cleanup();
+                callback(null);
+            }, 25000);
+
+            function cleanup() {
+                clearTimeout(timer);
+                if (script.parentNode) script.parentNode.removeChild(script);
+                try { delete window[cbName]; } catch (e) { window[cbName] = undefined; }
+            }
+
+            window[cbName] = function(data) {
+                if (done) return;
+                done = true;
+                cleanup();
+                callback(data);
+            };
+
+            script.src = url + (url.indexOf('?') === -1 ? '?' : '&') + 'callback=' + cbName + '&_t=' + Date.now();
+            script.onerror = function() {
+                if (done) return;
+                done = true;
+                cleanup();
+                callback(null);
+            };
+            document.body.appendChild(script);
+        }
+
         function executeSearch() {
             if (searchDebounceTimer) {
                 clearTimeout(searchDebounceTimer);
@@ -1202,30 +1316,32 @@
             var currentReqId = searchRequestId;
 
             if (searchBtn) searchBtn.disabled = true;
-            resultsArea.innerHTML = '<div style="color:#1d4ed8; font-weight:900; padding:16px; background:#e0f2fe; border-radius:12px;"><i class="fa-solid fa-spinner fa-spin"></i> جاري البحث ومطابقة النتائج...</div>';
+            resultsArea.innerHTML = '<div style="color:#1d4ed8; font-weight:900; padding:16px; background:#e0f2fe; border-radius:12px;"><i class="fa-solid fa-spinner fa-spin"></i> جاري تحميل البيانات ومطابقة النتائج...</div>';
 
             function finishWithResults(results) {
                 if (currentReqId !== searchRequestId) return;
                 if (searchBtn) searchBtn.disabled = false;
                 if (!Array.isArray(results)) {
-                    resultsArea.innerHTML = '<div style="color:red; font-weight:900; padding:16px; background:#fee2e2; border-radius:12px;">تعذر الاتصال بالخادم، يرجى المحاولة مرة أخرى.</div>';
+                    resultsArea.innerHTML = '<div style="color:red; font-weight:900; padding:16px; background:#fee2e2; border-radius:12px;">تعذر قراءة ملف البيانات، تأكد من رفع cars.csv بجانب index.html.</div>';
                     return;
                 }
                 clientSearchCache[cacheKey] = results;
                 showResults(results, query);
             }
 
-            if (typeof google !== 'undefined' && google.script && google.script.run) {
-                google.script.run
-                    .withSuccessHandler(function(results) { finishWithResults(results || []); })
-                    .withFailureHandler(function() { finishWithResults(null); })
-                    .searchCarFast(currentSearchMode, query);
-                return;
-            }
+            ensureCsvLoaded().then(function(records) {
+                if (records && records.length > 0) {
+                    const localResults = searchInCsvRecords(records, currentSearchMode, query);
+                    finishWithResults(localResults);
+                    return;
+                }
 
-            var url = API_URL + '?action=search&mode=' + encodeURIComponent(currentSearchMode) + '&q=' + encodeURIComponent(query);
-            jsonpCall(url, function(results) {
-                finishWithResults(results);
+                var url = API_URL + '?action=search&mode=' + encodeURIComponent(currentSearchMode) + '&q=' + encodeURIComponent(query);
+                jsonpCall(url, function(results) {
+                    finishWithResults(results);
+                });
+            }).catch(function() {
+                finishWithResults(null);
             });
         }
 
