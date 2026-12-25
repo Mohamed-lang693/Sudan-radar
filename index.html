@@ -813,7 +813,7 @@
                             <i class="fa-solid fa-magnifying-glass"></i> بحث فوراً
                         </button>
                         <div class="helper-note" id="searchHelperText">
-                            قد يستغرق محرك البحث حوالي 15 ثانية وذلك نسبة لعدد السيارات الضخمة الموجودة في الموقع والتحديثات المستمرة وكذلك عدد الزوار المتواجدين داخل الموقع.
+                            يتم البحث مباشرة من ملفات CSV المرفوعة على المستودع دون الاعتماد على خادم البحث القديم.
                         </div>
                     </div>
 
@@ -913,7 +913,7 @@
 
         // أضف هنا ملفات الدفعات (مثلاً cars.csv ثم cars_2.csv عند إضافة قوائم جديدة)
         const CSV_BATCH_FILES = [
-            'cars.csv?v=1'
+            'cars.csv'
         ];
 
         let currentSearchMode = 'chassis';
@@ -924,6 +924,7 @@
         let csvRowsCache = null;
         let csvLoadPromise = null;
         let csvTotalLoadedCount = 0;
+        let csvLastError = '';
 
         function openWhatsAppChat() {
             const msg = encodeURIComponent('السلام عليكم، وجدت سيارتي');
@@ -1052,7 +1053,7 @@
             }
 
             document.getElementById('searchHelperText').innerText =
-                "يتم البحث مباشرة عبر ملفات البيانات المحدثة لضمان سرعة الاستجابة وتقليل انقطاع الاتصال.";
+                "يتم البحث مباشرة من ملفات CSV المرفوعة على المستودع دون الاعتماد على خادم البحث القديم.";
         }
 
         function generateClientVisitors_() {
@@ -1078,6 +1079,7 @@
             var fallbackVisitors = generateClientVisitors_();
             var baseTotal = csvTotalLoadedCount > 0 ? csvTotalLoadedCount : (76327 + Math.floor(Math.random() * 120));
             updateStatsUI(baseTotal, fallbackRecovered, fallbackVisitors);
+            ensureCsvLoaded().catch(function() {});
         }
 
         function initChart(recovered, pending) {
@@ -1193,22 +1195,26 @@
         }
 
         function ensureCsvLoaded() {
-            if (csvRowsCache) return Promise.resolve(csvRowsCache);
+            if (csvRowsCache && csvRowsCache.length > 0) return Promise.resolve(csvRowsCache);
             if (csvLoadPromise) return csvLoadPromise;
+
+            csvLastError = '';
+            const stamp = Date.now();
 
             csvLoadPromise = Promise.all(
                 CSV_BATCH_FILES.map(function(filePath) {
-                    return fetch(filePath, { cache: 'default' })
+                    const sep = filePath.indexOf('?') === -1 ? '?' : '&';
+                    const url = filePath + sep + '_t=' + stamp;
+                    return fetch(url, { cache: 'no-store' })
                         .then(function(res) {
-                            if (!res.ok) throw new Error('HTTP ' + res.status);
+                            if (!res.ok) {
+                                throw new Error(filePath + ' -> HTTP ' + res.status);
+                            }
                             return res.text();
                         })
                         .then(function(text) {
                             const parsed = parseCsvText(text);
                             return mapCsvRowsToRecords(parsed);
-                        })
-                        .catch(function() {
-                            return [];
                         });
                 })
             ).then(function(batches) {
@@ -1223,6 +1229,10 @@
                     updateStatsUI(merged.length, recovered, generateClientVisitors_());
                 }
                 return merged;
+            }).catch(function(err) {
+                csvLoadPromise = null;
+                csvLastError = err && err.message ? err.message : 'تعذر تحميل ملف CSV';
+                throw err;
             });
 
             return csvLoadPromise;
@@ -1316,32 +1326,19 @@
             var currentReqId = searchRequestId;
 
             if (searchBtn) searchBtn.disabled = true;
-            resultsArea.innerHTML = '<div style="color:#1d4ed8; font-weight:900; padding:16px; background:#e0f2fe; border-radius:12px;"><i class="fa-solid fa-spinner fa-spin"></i> جاري تحميل البيانات ومطابقة النتائج...</div>';
-
-            function finishWithResults(results) {
-                if (currentReqId !== searchRequestId) return;
-                if (searchBtn) searchBtn.disabled = false;
-                if (!Array.isArray(results)) {
-                    resultsArea.innerHTML = '<div style="color:red; font-weight:900; padding:16px; background:#fee2e2; border-radius:12px;">تعذر قراءة ملف البيانات، تأكد من رفع cars.csv بجانب index.html.</div>';
-                    return;
-                }
-                clientSearchCache[cacheKey] = results;
-                showResults(results, query);
-            }
+            resultsArea.innerHTML = '<div style="color:#1d4ed8; font-weight:900; padding:16px; background:#e0f2fe; border-radius:12px;"><i class="fa-solid fa-spinner fa-spin"></i> جاري تحميل ملفات CSV ومطابقة النتائج...</div>';
 
             ensureCsvLoaded().then(function(records) {
-                if (records && records.length > 0) {
-                    const localResults = searchInCsvRecords(records, currentSearchMode, query);
-                    finishWithResults(localResults);
-                    return;
-                }
-
-                var url = API_URL + '?action=search&mode=' + encodeURIComponent(currentSearchMode) + '&q=' + encodeURIComponent(query);
-                jsonpCall(url, function(results) {
-                    finishWithResults(results);
-                });
+                if (currentReqId !== searchRequestId) return;
+                if (searchBtn) searchBtn.disabled = false;
+                const localResults = searchInCsvRecords(records || [], currentSearchMode, query);
+                clientSearchCache[cacheKey] = localResults;
+                showResults(localResults, query);
             }).catch(function() {
-                finishWithResults(null);
+                if (currentReqId !== searchRequestId) return;
+                if (searchBtn) searchBtn.disabled = false;
+                const detail = csvLastError ? (' (' + escapeHtml(csvLastError) + ')') : '';
+                resultsArea.innerHTML = '<div style="color:#b91c1c; font-weight:900; padding:16px; background:#fee2e2; border-radius:12px;">تعذر تحميل ملف البيانات CSV' + detail + '. تحقق من وجود cars.csv في نفس مجلد index.html ثم أعد المحاولة.</div>';
             });
         }
 
