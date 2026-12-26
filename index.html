@@ -1127,7 +1127,7 @@ const MANUAL_TOTAL_FALLBACK = 321833; // غيّر هذا الرقم يدوياً
             jsonpCall(API_URL + '?action=stats', function(data) {
                 if (!data) return;
                 updateStatsUI(
-                    Number(data.totalCars) || fallbackTotal,
+                fallbackTotal,
                     Number(data.recoveredCars) || fallbackRecovered,
                     Number(data.visitorsCount) || fallbackVisitors
                 );
