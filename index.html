@@ -916,7 +916,33 @@
             'cars.csv',
             'cars2.csv'
         ];
+// ضع هذا الكود مرة واحدة فقط بعد مصفوفة CSV_BATCH_FILES
+const MANUAL_TOTAL_FALLBACK = 321833; // غيّر هذا الرقم يدوياً فقط إذا أردت رقماً ثابتاً مؤقتاً
 
+(async function syncTotalFromBatches() {
+  if (!Array.isArray(CSV_BATCH_FILES)) return;
+  let total = 0;
+
+  for (const file of CSV_BATCH_FILES) {
+    try {
+      const r = await fetch(`${file}?v=${Date.now()}`, { cache: 'no-store' });
+      if (!r.ok) continue;
+      const rows = (await r.text()).split(/\r?\n/).map(x => x.trim()).filter(Boolean);
+      if (rows.length > 1) total += rows.length - 1;
+    } catch (_) {}
+  }
+
+  const value = total > 0 ? total : MANUAL_TOTAL_FALLBACK;
+  const target =
+    document.getElementById('totalCars') ||
+    document.getElementById('total-cars') ||
+    document.querySelector('[data-total-cars]') ||
+    Array.from(document.querySelectorAll('*')).find(el =>
+      el.children.length === 0 && /232,148|232148/.test(el.textContent || '')
+    );
+
+  if (target) target.textContent = value.toLocaleString('en-US');
+})();
         const LEGACY_HELPER_TEXT =
             "قد يستغرق محرك البحث حوالي 15 ثانية وذلك نسبة لعدد السيارات الضخمة الموجودة في الموقع والتحديثات المستمرة وكذلك عدد الزوار المتواجدين داخل الموقع.";
 
